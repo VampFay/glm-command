@@ -17,12 +17,26 @@
  */
 
 import type { FastifyPluginAsync } from 'fastify';
-import type { ChatMessage } from '@glm-command/protocol';
+import {
+  parseAgentEvent,
+  PROTOCOL_VERSION,
+  type AgentEvent,
+  type ChatMessage,
+} from '@glm-command/protocol';
 import { config } from '../config.js';
 import { providerRegistry } from '../providers/registry.js';
 import { eventStore } from '../store/index.js';
 import type { ZaiProvider } from '../providers/zai/adapter.js';
 import { ZaiConfigError } from '../providers/zai/http-client.js';
+import { redactSecrets, sanitizeError } from '../security/redact.js';
+
+async function ingestValidatedEvent(event: AgentEvent): Promise<void> {
+  const parsed = parseAgentEvent(event);
+  if (!parsed.ok) {
+    throw new Error(`Invalid generated event (${event.eventType}): ${parsed.error}`);
+  }
+  await eventStore.ingest(parsed.event);
+}
 
 const MAX_MESSAGES = 100;
 const MAX_CONTENT_LENGTH = 32_000; // per message
@@ -66,13 +80,13 @@ export const zaiProviderRoutes: FastifyPluginAsync = async (app) => {
     try {
       // 4. Emit session lifecycle events.
       if (isNewSession) {
-        await eventStore.ingest({
+        await ingestValidatedEvent({
           eventId: `evt_${crypto.randomUUID()}`,
           sequence: 1,
           sessionId: sid,
           bridgeId,
           timestamp: new Date().toISOString(),
-          protocolVersion: '0.1.0',
+          protocolVersion: PROTOCOL_VERSION,
           eventType: 'session_started',
           payload: {
             provider: 'zai',
@@ -91,13 +105,13 @@ export const zaiProviderRoutes: FastifyPluginAsync = async (app) => {
 
       // Emit session_status_changed (running) for new sessions.
       if (isNewSession) {
-        await eventStore.ingest({
+        await ingestValidatedEvent({
           eventId: `evt_${crypto.randomUUID()}`,
           sequence: nextSeq++,
           sessionId: sid,
           bridgeId,
           timestamp: new Date().toISOString(),
-          protocolVersion: '0.1.0',
+          protocolVersion: PROTOCOL_VERSION,
           eventType: 'session_status_changed',
           payload: {
             from: 'pending',
@@ -108,13 +122,13 @@ export const zaiProviderRoutes: FastifyPluginAsync = async (app) => {
       }
 
       // Emit current_action_changed.
-      await eventStore.ingest({
+      await ingestValidatedEvent({
         eventId: `evt_${crypto.randomUUID()}`,
         sequence: nextSeq++,
         sessionId: sid,
         bridgeId,
         timestamp: new Date().toISOString(),
-        protocolVersion: '0.1.0',
+        protocolVersion: PROTOCOL_VERSION,
         eventType: 'current_action_changed',
         payload: {
           action: 'Calling Z.ai GLM-5.2',
@@ -127,7 +141,8 @@ export const zaiProviderRoutes: FastifyPluginAsync = async (app) => {
       let responseContent: string;
       let providerRequestId: string | undefined;
       let usage:
-        { promptTokens: number; completionTokens: number; totalTokens: number } | undefined;
+        | { promptTokens: number; completionTokens: number; totalTokens: number }
+        | undefined;
 
       if (useStream) {
         // Stream + buffer server-side. Emit one final agent_message.
@@ -151,13 +166,13 @@ export const zaiProviderRoutes: FastifyPluginAsync = async (app) => {
       }
 
       // 6. Emit agent_message with the response.
-      await eventStore.ingest({
+      await ingestValidatedEvent({
         eventId: `evt_${crypto.randomUUID()}`,
         sequence: nextSeq++,
         sessionId: sid,
         bridgeId,
         timestamp: new Date().toISOString(),
-        protocolVersion: '0.1.0',
+        protocolVersion: PROTOCOL_VERSION,
         eventType: 'agent_message',
         payload: {
           role: 'agent',
@@ -167,13 +182,13 @@ export const zaiProviderRoutes: FastifyPluginAsync = async (app) => {
       });
 
       // 7. Emit session_completed.
-      await eventStore.ingest({
+      await ingestValidatedEvent({
         eventId: `evt_${crypto.randomUUID()}`,
         sequence: nextSeq++,
         sessionId: sid,
         bridgeId,
         timestamp: new Date().toISOString(),
-        protocolVersion: '0.1.0',
+        protocolVersion: PROTOCOL_VERSION,
         eventType: 'session_completed',
         payload: {
           summary: 'GLM response received.',
@@ -204,20 +219,23 @@ export const zaiProviderRoutes: FastifyPluginAsync = async (app) => {
     } catch (e) {
       // Emit session_failed if this was a new session.
       const errorMessage = e instanceof Error ? e.message : String(e);
-      // Sanitize — never include API key or auth header.
-      const safeMessage = errorMessage.replace(/Bearer\s+[^\s]+/gi, 'Bearer ***');
+      // Sanitize — never include API key, DB credentials, or auth headers.
+      const safeMessage = redactSecrets(
+        sanitizeError(errorMessage),
+        config.zaiApiKey ? [config.zaiApiKey] : [],
+      );
 
       if (isNewSession) {
         const existingEvents = await eventStore.listBySession(sid);
         const nextSeq =
           existingEvents.length > 0 ? Math.max(...existingEvents.map((e) => e.sequence)) + 1 : 1;
-        await eventStore.ingest({
+        await ingestValidatedEvent({
           eventId: `evt_${crypto.randomUUID()}`,
           sequence: nextSeq,
           sessionId: sid,
           bridgeId,
           timestamp: new Date().toISOString(),
-          protocolVersion: '0.1.0',
+          protocolVersion: PROTOCOL_VERSION,
           eventType: 'session_failed',
           payload: {
             error: {

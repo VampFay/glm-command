@@ -188,7 +188,7 @@ describe('GET /v1/sessions/:sessionId/events — pagination', () => {
       events: AgentEvent[];
     };
     expect(body.count).toBe(5); // sequences 6-10
-    expect(body.totalCount).toBe(10);
+    expect(body.totalCount).toBe(5);
     expect(body.afterSequence).toBe(5);
     expect(body.events[0]!.sequence).toBe(6);
     await app.close();

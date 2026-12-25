@@ -14,7 +14,7 @@
 
 /** Redact a Bearer token from a string, replacing it with 'Bearer ***'. */
 export function redactBearerToken(input: string): string {
-  return input.replace(/[Bb]earer\s+[A-Za-z0-9_.-]+/gi, 'Bearer ***');
+  return input.replace(/Bearer\s+[^\s"',;]+/gi, 'Bearer ***');
 }
 
 /** Redact a password from a postgres:// URL. */

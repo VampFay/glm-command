@@ -42,7 +42,8 @@ class ApiClient {
   /// Fetch one session summary by ID.
   Future<SessionSummary> getSession(String sessionId) async {
     try {
-      final res = await dio.get<String>('/v1/sessions/$sessionId');
+      final encoded = Uri.encodeComponent(sessionId);
+      final res = await dio.get<String>('/v1/sessions/$encoded');
       final body = jsonDecode(res.data!) as Map<String, dynamic>;
       return SessionSummary.fromJson(body);
     } on DioException catch (e) {
@@ -53,7 +54,8 @@ class ApiClient {
   /// Fetch all events for a session, ordered by sequence ascending.
   Future<List<AgentEvent>> getSessionEvents(String sessionId) async {
     try {
-      final res = await dio.get<String>('/v1/sessions/$sessionId/events');
+      final encoded = Uri.encodeComponent(sessionId);
+      final res = await dio.get<String>('/v1/sessions/$encoded/events');
       final body = jsonDecode(res.data!) as Map<String, dynamic>;
       final list = body['events'] as List<dynamic>? ?? [];
       return list
@@ -70,8 +72,9 @@ class ApiClient {
     String sessionId,
   ) async {
     try {
+      final encoded = Uri.encodeComponent(sessionId);
       final res = await dio.get<String>(
-        '/v1/bridge/sessions/$sessionId/decision-responses',
+        '/v1/bridge/sessions/$encoded/decision-responses',
       );
       final body = jsonDecode(res.data!) as Map<String, dynamic>;
       final list = body['responses'] as List<dynamic>? ?? [];
@@ -97,8 +100,10 @@ class ApiClient {
         payload['selectedOptionId'] = selectedOptionId;
       }
       if (freeText != null) payload['freeText'] = freeText;
+      final encodedSession = Uri.encodeComponent(sessionId);
+      final encodedDecision = Uri.encodeComponent(decisionId);
       final res = await dio.post<String>(
-        '/v1/sessions/$sessionId/decisions/$decisionId/responses',
+        '/v1/sessions/$encodedSession/decisions/$encodedDecision/responses',
         data: jsonEncode(payload),
       );
       final body = jsonDecode(res.data!) as Map<String, dynamic>;

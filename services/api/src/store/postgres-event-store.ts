@@ -48,7 +48,7 @@ export class PostgresEventStore extends EventEmitter implements EventStore {
     // atomic with respect to other concurrent ingestions for the same
     // session. (READ COMMITTED would allow two events with the same low
     // sequence to both pass the check before either inserts.)
-    return this.db.transaction(
+    const result: IngestResult = await this.db.transaction(
       async (tx) => {
         await tx.execute(sql`SET TRANSACTION ISOLATION LEVEL SERIALIZABLE`);
 
@@ -87,15 +87,19 @@ export class PostgresEventStore extends EventEmitter implements EventStore {
         const row = eventToRow(event);
         await tx.insert(agentEvents).values(row);
 
-        // 4. Notify in-process subscribers.
-        this.emit('event', event);
-
         return { created: true, duplicate: false, event };
       },
       // On serialization failure, the caller should retry. For MVP we
       // surface the error; the Bridge's retry logic will handle it.
       { isolationLevel: 'serializable' },
     );
+
+    // 4. Notify in-process subscribers only after the transaction commits.
+    if (result.created) {
+      this.emit('event', event);
+    }
+
+    return result;
   }
 
   async listBySession(sessionId: string): Promise<AgentEvent[]> {
@@ -164,40 +168,29 @@ export class PostgresEventStore extends EventEmitter implements EventStore {
     sessionId: string,
     opts: { afterSequence?: number; limit: number; offset: number },
   ): Promise<{ events: AgentEvent[]; totalCount: number }> {
-    // Count total events for this session (for pagination metadata).
+    const whereClause =
+      opts.afterSequence !== undefined
+        ? and(
+            eq(agentEvents.sessionId, sessionId),
+            sql`${agentEvents.sequence} > ${opts.afterSequence}`,
+          )
+        : eq(agentEvents.sessionId, sessionId);
+
+    // Count matching events for this session (respecting afterSequence filter).
     const countRows = await this.db
       .select({ count: sql<number>`count(*)::int` })
       .from(agentEvents)
-      .where(eq(agentEvents.sessionId, sessionId));
+      .where(whereClause);
     const totalCount = countRows[0]?.count ?? 0;
 
-    // Build query with optional afterSequence filter.
-    let query = this.db
+    const rows = await this.db
       .select()
       .from(agentEvents)
-      .where(eq(agentEvents.sessionId, sessionId))
+      .where(whereClause)
       .orderBy(agentEvents.sequence)
       .limit(opts.limit)
-      .offset(opts.offset) as unknown as { where: unknown };
+      .offset(opts.offset);
 
-    if (opts.afterSequence !== undefined) {
-      query = this.db
-        .select()
-        .from(agentEvents)
-        .where(
-          and(
-            eq(agentEvents.sessionId, sessionId),
-            sql`${agentEvents.sequence} > ${opts.afterSequence}`,
-          ),
-        )
-        .orderBy(agentEvents.sequence)
-        .limit(opts.limit)
-        .offset(opts.offset) as unknown as { where: unknown };
-    }
-
-    const rows = await (query as unknown as Promise<(typeof agentEvents.$inferSelect)[]>).then(
-      (r) => r,
-    );
     return { events: rows.map(rowToEvent), totalCount };
   }
 

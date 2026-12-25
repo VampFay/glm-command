@@ -9,6 +9,7 @@
  * Future phases will replace this with proper per-user auth.
  */
 
+import { createHash, timingSafeEqual } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 
 /** Whether the beta token is configured. Reads env var dynamically. */
@@ -22,14 +23,21 @@ function getBetaToken(): string | undefined {
   return process.env.BETA_API_TOKEN;
 }
 
+/** Constant-time string comparison via fixed-length SHA-256 digests. */
+function safeEqual(a: string, b: string): boolean {
+  const digestA = createHash('sha256').update(a, 'utf8').digest();
+  const digestB = createHash('sha256').update(b, 'utf8').digest();
+  return timingSafeEqual(digestA, digestB);
+}
+
 /** Validate a Bearer token against the configured BETA_API_TOKEN. */
 export function validateBetaToken(authHeader: string | undefined, expectedToken?: string): boolean {
   const configuredToken = expectedToken ?? getBetaToken();
   if (!configuredToken) return true; // token not configured → open mode
   if (!authHeader) return false;
   const match = authHeader.match(/^Bearer\s+(.+)$/i);
-  if (!match) return false;
-  return match[1] === configuredToken;
+  if (!match || !match[1]) return false;
+  return safeEqual(match[1], configuredToken);
 }
 
 export interface BetaTokenAuthOptions {
@@ -54,8 +62,9 @@ export function registerBetaTokenAuth(app: FastifyInstance, opts: BetaTokenAuthO
     // No-op if token is not configured (open mode for local dev).
     if (!configuredToken) return;
 
-    // Skip health checks (always open for monitoring).
-    if (req.url.startsWith('/health')) return;
+    // Skip exact health check endpoints (always open for monitoring).
+    const pathname = req.url.split('?')[0] ?? req.url;
+    if (pathname === '/health' || pathname === '/health/ready') return;
 
     const authHeader = req.headers.authorization;
     if (!validateBetaToken(authHeader, configuredToken)) {
