@@ -18,7 +18,7 @@ Start an agent on your laptop. Leave. From your phone: see what it's doing, resp
 
 ## Status
 
-**v0.1.0-beta.1 tagged and released.** Closed beta live. See [GitHub release](https://github.com/VampFay/glm-command/releases/tag/v0.1.0-beta.1).
+**v1.0.0 released.** See [GitHub releases](https://github.com/VampFay/glm-command/releases).
 
 | Phase | Goal                                                         | Status                               |
 | ----- | ------------------------------------------------------------ | ------------------------------------ |

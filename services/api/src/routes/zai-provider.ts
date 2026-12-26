@@ -141,8 +141,7 @@ export const zaiProviderRoutes: FastifyPluginAsync = async (app) => {
       let responseContent: string;
       let providerRequestId: string | undefined;
       let usage:
-        | { promptTokens: number; completionTokens: number; totalTokens: number }
-        | undefined;
+        { promptTokens: number; completionTokens: number; totalTokens: number } | undefined;
 
       if (useStream) {
         // Stream + buffer server-side. Emit one final agent_message.
