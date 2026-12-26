@@ -140,6 +140,34 @@ describe('parseAgentEvent — invalid events', () => {
     expect(result.ok).toBe(false);
   });
 
+  it('rejects negative linesAdded or linesRemoved on file_changed', () => {
+    const negAdded = parseAgentEvent({
+      ...validBase,
+      eventType: 'file_changed',
+      payload: {
+        filePath: 'src/index.ts',
+        changeKind: 'modified',
+        linesAdded: -1,
+        linesRemoved: 0,
+        diffId: null,
+      },
+    });
+    expect(negAdded.ok).toBe(false);
+
+    const negRemoved = parseAgentEvent({
+      ...validBase,
+      eventType: 'file_changed',
+      payload: {
+        filePath: 'src/index.ts',
+        changeKind: 'modified',
+        linesAdded: 0,
+        linesRemoved: -5,
+        diffId: null,
+      },
+    });
+    expect(negRemoved.ok).toBe(false);
+  });
+
   it('rejects non-object input', () => {
     expect(parseAgentEvent(null).ok).toBe(false);
     expect(parseAgentEvent('hello').ok).toBe(false);

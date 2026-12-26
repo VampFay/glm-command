@@ -42,8 +42,14 @@ class SessionDetailScreen extends StatefulWidget {
 }
 
 class _SessionDetailScreenState extends State<SessionDetailScreen> {
+  static const Duration _refreshDebounceDelay = Duration(milliseconds: 400);
+
   final ApiClient _api = ApiClient();
   late final SessionEventStream _stream;
+  StreamSubscription<List<AgentEvent>>? _eventsSub;
+  StreamSubscription<SessionEventStreamState>? _stateSub;
+  StreamSubscription<DecisionResponse>? _decisionResponsesSub;
+  Timer? _refreshDebounce;
   List<AgentEvent> _events = [];
   SessionSummary? _summary;
   SessionEventStreamState _state = SessionEventStreamState.connecting;
@@ -54,27 +60,47 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
   void initState() {
     super.initState();
     _stream = SessionEventStream(sessionId: widget.sessionId);
-    _stream.events.listen(
+    _eventsSub = _stream.events.listen(
       (events) {
         if (!mounted) return;
         setState(() {
           _events = events;
           _loadError = null;
         });
-        _loadSummary();
-        _loadDecisionResponses();
+        _scheduleRefresh();
       },
       onError: (Object e) {
         if (!mounted) return;
         setState(() => _loadError = e.toString());
       },
     );
-    _stream.state.listen((s) {
+    _stateSub = _stream.state.listen((s) {
       if (!mounted) return;
       setState(() => _state = s);
     });
-    _loadSummary();
-    _loadDecisionResponses();
+    _decisionResponsesSub = _stream.decisionResponses.listen((response) {
+      if (!mounted) return;
+      final alreadyPresent = _decisionResponses.any(
+        (r) =>
+            r.responseId == response.responseId ||
+            r.decisionId == response.decisionId,
+      );
+      if (alreadyPresent) return;
+      setState(() {
+        _decisionResponses = [..._decisionResponses, response];
+      });
+    });
+    unawaited(_loadSummary());
+    unawaited(_loadDecisionResponses());
+  }
+
+  void _scheduleRefresh() {
+    _refreshDebounce?.cancel();
+    _refreshDebounce = Timer(_refreshDebounceDelay, () {
+      if (!mounted) return;
+      unawaited(_loadSummary());
+      unawaited(_loadDecisionResponses());
+    });
   }
 
   Future<void> _loadSummary() async {
@@ -99,6 +125,10 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
 
   @override
   void dispose() {
+    _refreshDebounce?.cancel();
+    unawaited(_eventsSub?.cancel());
+    unawaited(_stateSub?.cancel());
+    unawaited(_decisionResponsesSub?.cancel());
     _stream.dispose();
     super.dispose();
   }

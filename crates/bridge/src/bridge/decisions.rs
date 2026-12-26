@@ -41,13 +41,20 @@ pub struct PollResponse {
     pub responses: Vec<DecisionResponse>,
 }
 
+fn build_poll_url(api_url: &Url, session_id: &str) -> Result<Url> {
+    let mut endpoint = api_url.clone();
+    endpoint.set_query(None);
+    endpoint.set_fragment(None);
+    endpoint
+        .path_segments_mut()
+        .map_err(|_| anyhow::anyhow!("API URL cannot be a base: {api_url}"))?
+        .clear()
+        .extend(["v1", "bridge", "sessions", session_id, "decision-responses"]);
+    Ok(endpoint)
+}
+
 pub async fn poll_decisions(args: PollDecisionsArgs) -> Result<()> {
-    let endpoint = args
-        .api_url
-        .join(&format!(
-            "/v1/bridge/sessions/{}/decision-responses",
-            args.session_id
-        ))
+    let endpoint = build_poll_url(&args.api_url, &args.session_id)
         .with_context(|| format!("failed to construct poll URL from {}", args.api_url))?;
 
     info!(target: "glm-bridge", endpoint = %endpoint, "polling decision responses");
@@ -184,5 +191,15 @@ mod tests {
         assert_eq!(p.responses[0].decision_id, "dec_1");
         assert_eq!(p.responses[1].decision_id, "dec_2");
         assert_eq!(p.responses[1].free_text, Some("No.".to_string()));
+    }
+
+    #[test]
+    fn build_poll_url_percent_encodes_session_id() {
+        let base: Url = "https://api.example.com".parse().unwrap();
+        let url = build_poll_url(&base, "ses/with?chars#and space").unwrap();
+        assert_eq!(
+            url.as_str(),
+            "https://api.example.com/v1/bridge/sessions/ses%2Fwith%3Fchars%23and%20space/decision-responses"
+        );
     }
 }

@@ -143,6 +143,14 @@ describe('BETA_API_TOKEN — token configured', () => {
     await app.close();
   });
 
+  it('does not bypass auth for paths that only share the /health prefix', async () => {
+    const app = await buildApp({ token: testToken });
+    app.get('/healthfoo', async () => ({ ok: true }));
+    const res = await app.inject({ method: 'GET', url: '/healthfoo' });
+    expect(res.statusCode).toBe(401);
+    await app.close();
+  });
+
   it('does not leak the token in the 401 response body', async () => {
     const app = await buildApp({ token: testToken });
     const res = await app.inject({ method: 'GET', url: '/test' });

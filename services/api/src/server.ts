@@ -114,7 +114,34 @@ async function buildServer(): Promise<FastifyInstance> {
   await app.register(websocket, {
     options: {
       maxPayload: 1_048_576,
+      verifyClient: (
+        info: { origin: string },
+        done: (res: boolean, code?: number, message?: string) => void,
+      ) => {
+        const origin = info.origin;
+        // Native mobile apps and CLI bridges do not send an Origin header.
+        if (!origin || config.nodeEnv !== 'production') {
+          done(true);
+          return;
+        }
+        const allowedOrigins = (process.env.WS_ALLOWED_ORIGINS ?? '')
+          .split(',')
+          .map((o) => o.trim())
+          .filter(Boolean);
+        if (allowedOrigins.includes(origin)) {
+          done(true);
+          return;
+        }
+        done(false, 403, 'Forbidden origin');
+      },
     },
+  });
+
+  app.addHook('onSend', async (_req, reply, payload) => {
+    reply.header('X-Content-Type-Options', 'nosniff');
+    reply.header('X-Frame-Options', 'DENY');
+    reply.header('Referrer-Policy', 'no-referrer');
+    return payload;
   });
 
   // Beta token auth — no-op if BETA_API_TOKEN is not set.

@@ -55,6 +55,34 @@ class _DecisionCardState extends State<DecisionCard> {
   }
 
   @override
+  void didUpdateWidget(covariant DecisionCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.sessionId != widget.sessionId) {
+      _responsesByDecisionId
+        ..clear()
+        ..addEntries(
+          widget.events.map((e) => MapEntry(e.decisionId, null)),
+        );
+      _submitting.clear();
+      _errors.clear();
+      _freeText.clear();
+      _selectedOption.clear();
+      for (final r in widget.initialResponses) {
+        _responsesByDecisionId[r.decisionId] = r;
+      }
+      return;
+    }
+    for (final e in widget.events) {
+      _responsesByDecisionId.putIfAbsent(e.decisionId, () => null);
+    }
+    for (final r in widget.initialResponses) {
+      if (_responsesByDecisionId[r.decisionId] == null) {
+        _responsesByDecisionId[r.decisionId] = r;
+      }
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     if (widget.events.isEmpty) return const SizedBox.shrink();
     return Column(
@@ -166,13 +194,16 @@ class _DecisionCardState extends State<DecisionCard> {
 
   Widget _buildOptionRow(DecisionRequiredEvent event, DecisionOption opt) {
     final selected = _selectedOption[event.decisionId] == opt.id;
+    final isSubmitting = _isSubmitting(event.decisionId);
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
       child: InkWell(
-        onTap: () => setState(() {
-          _selectedOption[event.decisionId] = opt.id;
-          _errors[event.decisionId] = null;
-        }),
+        onTap: isSubmitting
+            ? null
+            : () => setState(() {
+                  _selectedOption[event.decisionId] = opt.id;
+                  _errors[event.decisionId] = null;
+                }),
         borderRadius: BorderRadius.circular(6),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -231,10 +262,14 @@ class _DecisionCardState extends State<DecisionCard> {
   }
 
   Widget _buildFreeTextField(DecisionRequiredEvent event) {
+    final isSubmitting = _isSubmitting(event.decisionId);
     return TextField(
+      enabled: !isSubmitting,
       onChanged: (value) {
-        _freeText[event.decisionId] = value;
-        _errors[event.decisionId] = null;
+        setState(() {
+          _freeText[event.decisionId] = value;
+          _errors[event.decisionId] = null;
+        });
       },
       maxLines: 2,
       maxLength: 4000,
@@ -267,12 +302,14 @@ class _DecisionCardState extends State<DecisionCard> {
   }
 
   Widget _buildActionButtons(DecisionRequiredEvent event) {
+    final isSubmitting = _isSubmitting(event.decisionId);
     final hasSelection = _selectedOption[event.decisionId] != null;
     final hasText = (_freeText[event.decisionId] ?? '').isNotEmpty;
     return Row(
       children: [
         ElevatedButton(
-          onPressed: hasSelection ? () => _submitOption(event) : null,
+          onPressed:
+              !isSubmitting && hasSelection ? () => _submitOption(event) : null,
           style: ElevatedButton.styleFrom(
             backgroundColor: Colors.green,
             foregroundColor: Colors.white,
@@ -282,7 +319,8 @@ class _DecisionCardState extends State<DecisionCard> {
         ),
         const SizedBox(width: 8),
         ElevatedButton(
-          onPressed: hasText ? () => _submitFreeText(event) : null,
+          onPressed:
+              !isSubmitting && hasText ? () => _submitFreeText(event) : null,
           style: ElevatedButton.styleFrom(
             backgroundColor: Colors.blue,
             foregroundColor: Colors.white,
@@ -292,7 +330,7 @@ class _DecisionCardState extends State<DecisionCard> {
         ),
         const Spacer(),
         TextButton(
-          onPressed: () => _submitReject(event),
+          onPressed: isSubmitting ? null : () => _submitReject(event),
           style: TextButton.styleFrom(
             foregroundColor: Colors.red.shade300,
           ),
@@ -411,6 +449,10 @@ class _DecisionCardState extends State<DecisionCard> {
     String? selectedOptionId,
     String? freeText,
   }) async {
+    if (_isSubmitting(event.decisionId) ||
+        _responsesByDecisionId[event.decisionId] != null) {
+      return;
+    }
     setState(() {
       _submitting[event.decisionId] = true;
       _errors[event.decisionId] = null;

@@ -41,9 +41,39 @@ pub async fn run_daemon(args: DaemonArgs) -> Result<()> {
 }
 
 fn truncate(s: &str, max: usize) -> String {
-    if s.len() <= max {
+    if max == 0 {
+        return String::new();
+    }
+    if s.chars().count() <= max {
         s.to_string()
     } else {
-        format!("{}…", &s[..max - 1])
+        let end = s
+            .char_indices()
+            .nth(max - 1)
+            .map(|(i, _)| i)
+            .unwrap_or(s.len());
+        format!("{}…", &s[..end])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn truncate_handles_ascii_and_bounds() {
+        assert_eq!(truncate("hello", 5), "hello");
+        assert_eq!(truncate("hello", 10), "hello");
+        assert_eq!(truncate("hello world", 5), "hell…");
+        assert_eq!(truncate("hello", 1), "…");
+        assert_eq!(truncate("hello", 0), "");
+    }
+
+    #[test]
+    fn truncate_handles_multibyte_utf8() {
+        assert_eq!(truncate("你好世界", 4), "你好世界");
+        assert_eq!(truncate("你好世界！", 4), "你好世…");
+        assert_eq!(truncate("🎉🚀✨🔥🌟", 3), "🎉🚀…");
+        assert_eq!(truncate("a🎉b🚀c", 3), "a🎉…");
     }
 }

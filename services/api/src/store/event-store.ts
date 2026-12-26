@@ -129,11 +129,11 @@ export class InMemoryEventStore extends EventEmitter implements EventStore {
     opts: { afterSequence?: number; limit: number; offset: number },
   ): Promise<{ events: AgentEvent[]; totalCount: number }> {
     const all = this.eventsBySession.get(sessionId) ?? [];
-    const totalCount = all.length;
     let filtered = [...all].sort((a, b) => a.sequence - b.sequence);
     if (opts.afterSequence !== undefined) {
       filtered = filtered.filter((e) => e.sequence > opts.afterSequence!);
     }
+    const totalCount = filtered.length;
     const start = opts.offset;
     const end = start + opts.limit;
     return { events: filtered.slice(start, end), totalCount };

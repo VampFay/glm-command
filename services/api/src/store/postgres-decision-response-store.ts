@@ -35,49 +35,47 @@ export class PostgresDecisionResponseStore extends EventEmitter implements Decis
     freeText: string | null;
     createdByDevice: string | null;
   }): Promise<{ created: boolean; response: DecisionResponse }> {
-    // Check for existing first (so we can return the existing response,
-    // not just a conflict error).
-    const existing = await this.db
-      .select()
-      .from(decisionResponses)
-      .where(
-        and(
-          eq(decisionResponses.sessionId, input.sessionId),
-          eq(decisionResponses.decisionId, input.decisionId),
-        ),
-      )
-      .limit(1);
-    if (existing.length > 0) {
-      return { created: false, response: rowToResponse(existing[0]!) };
-    }
-
     const responseId = `resp_${crypto.randomUUID()}`;
     const createdAt = new Date();
-    await this.db.insert(decisionResponses).values({
-      responseId,
-      sessionId: input.sessionId,
-      decisionId: input.decisionId,
-      bridgeId: input.bridgeId,
-      responseType: input.responseType,
-      selectedOptionId: input.selectedOptionId,
-      freeText: input.freeText,
-      createdByDevice: input.createdByDevice,
-      status: 'recorded',
-      createdAt,
-    });
+    const inserted = await this.db
+      .insert(decisionResponses)
+      .values({
+        responseId,
+        sessionId: input.sessionId,
+        decisionId: input.decisionId,
+        bridgeId: input.bridgeId,
+        responseType: input.responseType,
+        selectedOptionId: input.selectedOptionId,
+        freeText: input.freeText,
+        createdByDevice: input.createdByDevice,
+        status: 'recorded',
+        createdAt,
+      })
+      .onConflictDoNothing({
+        target: [decisionResponses.sessionId, decisionResponses.decisionId],
+      })
+      .returning();
 
-    const response: DecisionResponse = {
-      responseId,
-      sessionId: input.sessionId,
-      decisionId: input.decisionId,
-      bridgeId: input.bridgeId,
-      responseType: input.responseType,
-      selectedOptionId: input.selectedOptionId,
-      freeText: input.freeText,
-      createdByDevice: input.createdByDevice,
-      status: 'recorded',
-      createdAt: createdAt.toISOString(),
-    };
+    if (inserted.length === 0) {
+      const existing = await this.db
+        .select()
+        .from(decisionResponses)
+        .where(
+          and(
+            eq(decisionResponses.sessionId, input.sessionId),
+            eq(decisionResponses.decisionId, input.decisionId),
+          ),
+        )
+        .limit(1);
+      if (existing.length > 0) {
+        return { created: false, response: rowToResponse(existing[0]!) };
+      }
+      throw new Error(
+        `Conflict inserting decision response for (${input.sessionId}, ${input.decisionId}), but existing row was not found`,
+      );
+    }
+
+    const response = rowToResponse(inserted[0]!);
     this.emit('response', response);
     return { created: true, response };
   }
