@@ -56,15 +56,30 @@ EXCLUDES=(
 FOUND=0
 OUTPUT=""
 
+# Detect actual Perl-regex (-P) support. Do NOT check `grep --version` for
+# "GNU" because macOS reports "grep (BSD grep, GNU compatible)".
+if printf 'a' | grep -P 'a' >/dev/null 2>&1; then
+  HAS_GREP_P=1
+else
+  HAS_GREP_P=0
+fi
+
 for pattern in "${PATTERNS[@]}"; do
-  # Use grep -rP (Perl regex) for lookbehind support.
-  # Fall back to grep -rE if -P is not available.
-  if grep --version 2>&1 | grep -q GNU; then
+  # Use grep -rP (Perl regex) for lookbehind/lookahead support when available.
+  # Fall back to BSD/POSIX grep -rE with portable character classes otherwise.
+  if [ "$HAS_GREP_P" -eq 1 ]; then
     RESULT=$(grep -rPn --color=never "${EXCLUDES[@]}" "$pattern" . 2>/dev/null || true)
   else
-    # Simplified pattern without lookbehind for non-GNU grep.
-    SIMPLIFIED=$(echo "$pattern" | sed 's/(?<!\*\*\*)//g')
-    RESULT=$(grep -rEn --color=never "${EXCLUDES[@]}" "$SIMPLIFIED" . 2>/dev/null || true)
+    PORTABLE=$(printf '%s' "$pattern" | sed -E \
+      -e 's/\\s/[[:space:]]/g' \
+      -e "s/\\\\x27/'/g" \
+      -e 's/\(\?<![^)]*\)//g' \
+      -e 's/\(\?![^)]*\)//g')
+    RESULT=$(grep -rEn --color=never "${EXCLUDES[@]}" "$PORTABLE" . 2>/dev/null || true)
+    # Filter out known safe placeholders that PCRE lookarounds would have skipped.
+    if [ -n "$RESULT" ]; then
+      RESULT=$(printf '%s\n' "$RESULT" | grep -vE 'Bearer[[:space:]]+\*\*\*|password[[:space:]]*[:=][[:space:]]*["'\''](your-|change-|placeholder-|dev-only-|test-|example-|<)|postgres(ql)?://[^:]+:(glm_command|glm|password|your-|change-|<)[^@]*@|jwt[_-]?secret[[:space:]]*[:=][[:space:]]*["'\''](dev-only-|change-|your-|placeholder-|test-)' || true)
+    fi
   fi
   if [ -n "$RESULT" ]; then
     OUTPUT+="$RESULT"$'\n'

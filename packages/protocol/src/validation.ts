@@ -71,8 +71,8 @@ export const CommandCompletedPayloadSchema = z.object({
 export const FileChangedPayloadSchema = z.object({
   filePath: z.string().min(1),
   changeKind: z.enum(['read', 'modified', 'created', 'deleted']),
-  linesAdded: z.number().int().nullable(),
-  linesRemoved: z.number().int().nullable(),
+  linesAdded: z.number().int().nonnegative().nullable(),
+  linesRemoved: z.number().int().nonnegative().nullable(),
   diffId: z.string().nullable(),
 });
 
@@ -171,9 +171,8 @@ const payloadByEventType: Record<EventType, z.ZodTypeAny> = {
 };
 
 /**
- * Validation schema for AgentEvent. Uses a union of per-eventType object
- * schemas. Each schema includes the camelCase envelope + a literal eventType
- * discriminator + the typed payload.
+ * Validation schema for AgentEvent. Uses a discriminated union on `eventType`
+ * for fast dispatch and clear per-variant validation errors.
  */
 const eventSchemas = EVENT_TYPES.map((et) =>
   eventBase.extend({
@@ -182,8 +181,12 @@ const eventSchemas = EVENT_TYPES.map((et) =>
   }),
 );
 
-export const AgentEventSchema = z.union(
-  eventSchemas as unknown as [z.ZodTypeAny, z.ZodTypeAny, ...z.ZodTypeAny[]],
+export const AgentEventSchema = z.discriminatedUnion(
+  'eventType',
+  eventSchemas as unknown as [
+    z.ZodDiscriminatedUnionOption<'eventType'>,
+    ...z.ZodDiscriminatedUnionOption<'eventType'>[],
+  ],
 );
 
 export type AgentEventParseResult = { ok: true; event: AgentEvent } | { ok: false; error: string };

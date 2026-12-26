@@ -91,8 +91,7 @@ export const decisionResponseStore: DecisionResponseStore = getDecisionResponseS
 export async function closeStores(): Promise<void> {
   if (_store && _store.kind === 'postgres') {
     await (_store as PostgresEventStore).close();
-  }
-  if (_pgPool) {
+  } else if (_pgPool) {
     await _pgPool.end();
   }
   _store = null;
