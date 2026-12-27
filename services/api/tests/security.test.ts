@@ -177,7 +177,7 @@ afterAll(() => {
 });
 
 describe('assertProductionConfig', () => {
-  const validProdEnv: NodeJS.ProcessEnv = {
+  const validProdEnv: Record<string, string | undefined> = {
     API_NODE_ENV: 'production',
     JWT_SECRET: 'a-strong-production-jwt-secret-with-32-plus-chars',
     BETA_API_TOKEN: 'prod-beta-token-16-plus-chars',

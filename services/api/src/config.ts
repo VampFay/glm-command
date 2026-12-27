@@ -82,7 +82,9 @@ export const config = {
 
 export type Config = typeof config;
 
-export function assertProductionConfig(env: NodeJS.ProcessEnv = process.env): void {
+export function assertProductionConfig(
+  env: Record<string, string | undefined> = process.env,
+): void {
   const mode = env.API_NODE_ENV ?? env.NODE_ENV ?? 'development';
   if (mode !== 'production') return;
 
