@@ -29,6 +29,8 @@ function integer(name: string, fallback: number): number {
   return n;
 }
 
+export const DEV_JWT_SECRET = 'dev-only-change-me-min-32-chars-please';
+
 export const config = {
   nodeEnv: optional('API_NODE_ENV', 'development') as 'development' | 'production' | 'test',
   port: integer('API_PORT', 3000),
@@ -61,7 +63,7 @@ export const config = {
   })(),
   redisUrl: optional('REDIS_URL'),
 
-  jwtSecret: required('JWT_SECRET', 'dev-only-change-me-min-32-chars-please'),
+  jwtSecret: required('JWT_SECRET', DEV_JWT_SECRET),
   jwtAccessTtl: optional('JWT_ACCESS_TTL', '15m')!,
   jwtRefreshTtl: optional('JWT_REFRESH_TTL', '7d')!,
   bridgeTokenTtl: optional('BRIDGE_TOKEN_TTL', '365d')!,
@@ -79,3 +81,27 @@ export const config = {
 } as const;
 
 export type Config = typeof config;
+
+export function assertProductionConfig(env: NodeJS.ProcessEnv = process.env): void {
+  const mode = env.API_NODE_ENV ?? env.NODE_ENV ?? 'development';
+  if (mode !== 'production') return;
+
+  const jwtSecret = env.JWT_SECRET?.trim() ?? '';
+  if (!jwtSecret || jwtSecret === DEV_JWT_SECRET || jwtSecret.length < 32) {
+    throw new Error('Production startup requires a non-default JWT_SECRET of at least 32 characters.');
+  }
+
+  const betaToken = env.BETA_API_TOKEN?.trim() ?? '';
+  if (betaToken.length < 16) {
+    throw new Error('Production startup requires BETA_API_TOKEN (at least 16 characters); open mode is disabled.');
+  }
+
+  if (env.EVENT_STORE !== 'postgres') {
+    throw new Error('Production startup requires EVENT_STORE=postgres.');
+  }
+
+  const dbUrl = env.DATABASE_URL?.trim() ?? '';
+  if (!dbUrl.startsWith('postgres://') && !dbUrl.startsWith('postgresql://')) {
+    throw new Error('Production startup requires a valid PostgreSQL DATABASE_URL.');
+  }
+}
