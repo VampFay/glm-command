@@ -194,16 +194,26 @@ describe('assertProductionConfig', () => {
   });
 
   it('rejects default or short JWT_SECRET in production', () => {
-    expect(() => assertProductionConfig({ ...validProdEnv, JWT_SECRET: DEV_JWT_SECRET })).toThrow(/JWT_SECRET/);
-    expect(() => assertProductionConfig({ ...validProdEnv, JWT_SECRET: 'short' })).toThrow(/JWT_SECRET/);
+    expect(() => assertProductionConfig({ ...validProdEnv, JWT_SECRET: DEV_JWT_SECRET })).toThrow(
+      /JWT_SECRET/,
+    );
+    expect(() => assertProductionConfig({ ...validProdEnv, JWT_SECRET: 'short' })).toThrow(
+      /JWT_SECRET/,
+    );
   });
 
   it('rejects missing BETA_API_TOKEN in production', () => {
-    expect(() => assertProductionConfig({ ...validProdEnv, BETA_API_TOKEN: '' })).toThrow(/BETA_API_TOKEN/);
+    expect(() => assertProductionConfig({ ...validProdEnv, BETA_API_TOKEN: '' })).toThrow(
+      /BETA_API_TOKEN/,
+    );
   });
 
   it('rejects non-postgres EVENT_STORE or invalid DATABASE_URL in production', () => {
-    expect(() => assertProductionConfig({ ...validProdEnv, EVENT_STORE: 'memory' })).toThrow(/EVENT_STORE/);
-    expect(() => assertProductionConfig({ ...validProdEnv, DATABASE_URL: '' })).toThrow(/DATABASE_URL/);
+    expect(() => assertProductionConfig({ ...validProdEnv, EVENT_STORE: 'memory' })).toThrow(
+      /EVENT_STORE/,
+    );
+    expect(() => assertProductionConfig({ ...validProdEnv, DATABASE_URL: '' })).toThrow(
+      /DATABASE_URL/,
+    );
   });
 });
