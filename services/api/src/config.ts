@@ -88,12 +88,16 @@ export function assertProductionConfig(env: NodeJS.ProcessEnv = process.env): vo
 
   const jwtSecret = env.JWT_SECRET?.trim() ?? '';
   if (!jwtSecret || jwtSecret === DEV_JWT_SECRET || jwtSecret.length < 32) {
-    throw new Error('Production startup requires a non-default JWT_SECRET of at least 32 characters.');
+    throw new Error(
+      'Production startup requires a non-default JWT_SECRET of at least 32 characters.',
+    );
   }
 
   const betaToken = env.BETA_API_TOKEN?.trim() ?? '';
   if (betaToken.length < 16) {
-    throw new Error('Production startup requires BETA_API_TOKEN (at least 16 characters); open mode is disabled.');
+    throw new Error(
+      'Production startup requires BETA_API_TOKEN (at least 16 characters); open mode is disabled.',
+    );
   }
 
   if (env.EVENT_STORE !== 'postgres') {
