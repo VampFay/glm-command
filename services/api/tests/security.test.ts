@@ -5,6 +5,7 @@
 import { describe, it, expect, afterAll } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { registerBetaTokenAuth } from '../src/security/beta-token-auth.js';
+import { assertProductionConfig, DEV_JWT_SECRET } from '../src/config.js';
 import {
   redactBearerToken,
   redactUrlCredentials,
@@ -173,4 +174,36 @@ describe('BETA_API_TOKEN — token configured', () => {
 
 afterAll(() => {
   delete process.env.BETA_API_TOKEN;
+});
+
+describe('assertProductionConfig', () => {
+  const validProdEnv: NodeJS.ProcessEnv = {
+    API_NODE_ENV: 'production',
+    JWT_SECRET: 'a-strong-production-jwt-secret-with-32-plus-chars',
+    BETA_API_TOKEN: 'prod-beta-token-16-plus-chars',
+    EVENT_STORE: 'postgres',
+    DATABASE_URL: 'postgresql://user:pass@db.internal:5432/glm',
+  };
+
+  it('passes in development mode without production secrets', () => {
+    expect(() => assertProductionConfig({ API_NODE_ENV: 'development' })).not.toThrow();
+  });
+
+  it('passes in production when all required secrets and Postgres are configured', () => {
+    expect(() => assertProductionConfig(validProdEnv)).not.toThrow();
+  });
+
+  it('rejects default or short JWT_SECRET in production', () => {
+    expect(() => assertProductionConfig({ ...validProdEnv, JWT_SECRET: DEV_JWT_SECRET })).toThrow(/JWT_SECRET/);
+    expect(() => assertProductionConfig({ ...validProdEnv, JWT_SECRET: 'short' })).toThrow(/JWT_SECRET/);
+  });
+
+  it('rejects missing BETA_API_TOKEN in production', () => {
+    expect(() => assertProductionConfig({ ...validProdEnv, BETA_API_TOKEN: '' })).toThrow(/BETA_API_TOKEN/);
+  });
+
+  it('rejects non-postgres EVENT_STORE or invalid DATABASE_URL in production', () => {
+    expect(() => assertProductionConfig({ ...validProdEnv, EVENT_STORE: 'memory' })).toThrow(/EVENT_STORE/);
+    expect(() => assertProductionConfig({ ...validProdEnv, DATABASE_URL: '' })).toThrow(/DATABASE_URL/);
+  });
 });

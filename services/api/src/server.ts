@@ -26,7 +26,7 @@ import { sessionRoutes } from './routes/sessions.js';
 import { bridgeDecisionRoutes, decisionRoutes } from './routes/decisions.js';
 import { zaiProviderRoutes } from './routes/zai-provider.js';
 import { registerRealtimeHandlers } from './ws/realtime.js';
-import { config } from './config.js';
+import { assertProductionConfig, config } from './config.js';
 import { providerRegistry } from './providers/registry.js';
 import { closeStores, eventStore } from './store/index.js';
 import { registerBetaTokenAuth } from './security/beta-token-auth.js';
@@ -163,6 +163,7 @@ async function buildServer(): Promise<FastifyInstance> {
 }
 
 async function main() {
+  assertProductionConfig();
   // Run migrations before starting the server (postgres mode only).
   await runMigrations();
 
